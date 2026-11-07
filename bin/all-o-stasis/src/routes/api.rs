@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::{
     AppError, AppState,
-    passport::{Session, author_from_session},
+    passport::{Session, author_from_session, set_sentry_user},
     storage::apply_object_updates,
     types::{
         AccountRole, AccountsView, Boulder, Object, ObjectType, Patch, Snapshot,
@@ -168,6 +168,7 @@ async fn lookup_session(
         .value()
         .to_owned();
     let session = Session::lookup(&state, &gym, session_id.clone()).await?;
+    set_sentry_user(&session.obj_id);
 
     let cookie = Cookie::build(("session", session_id.clone()))
         .path("/")

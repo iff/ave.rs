@@ -139,7 +139,17 @@ pub(crate) async fn author_from_session(
 ) -> Result<String, AppError> {
     let session_id = session_id.value().to_owned();
     let session = Session::lookup(state, gym, session_id).await?;
+    set_sentry_user(&session.obj_id);
     Ok(session.obj_id)
+}
+
+pub(crate) fn set_sentry_user(obj_id: &ObjectId) {
+    sentry::configure_scope(|scope| {
+        scope.set_user(Some(sentry::User {
+            id: Some(obj_id.to_string()),
+            ..Default::default()
+        }));
+    });
 }
 
 #[derive(Serialize, Deserialize)]

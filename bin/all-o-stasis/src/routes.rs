@@ -1,4 +1,11 @@
-use axum::{Router, extract::State, routing::get};
+use axum::{
+    Router,
+    extract::{Request, State},
+    http::header,
+    middleware::{self, Next},
+    response::Response,
+    routing::get,
+};
 use tower_http::cors::CorsLayer;
 
 use crate::{AppError, AppState, passport};
@@ -35,6 +42,24 @@ async fn healthz(
     Ok("alive and kickin")
 }
 
+/// Separate Sentry requests made by the frontend from direct API calls and
+/// annotate as Sentry tag.
+async fn tag_client(request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let client = if headers.contains_key("sentry-trace") {
+        // all-o-stasis-oxy
+        "frontend"
+    } else if headers.contains_key(header::ORIGIN) {
+        // websocket upgrade or other site
+        "browser"
+    } else {
+        // api direct
+        "direct"
+    };
+    sentry::configure_scope(|scope| scope.set_tag("client", client));
+    next.run(request).await
+}
+
 pub fn app(state: AppState) -> Router {
     // TODO simplify gym capture?
     // TODO allow any? see examples here: https://docs.rs/tower-http/latest/tower_http/cors/struct.CorsLayer.html#method.allow_origin
@@ -51,6 +76,7 @@ pub fn app(state: AppState) -> Router {
         .merge(passport::routes())
         //
         .with_state(state)
+        .layer(middleware::from_fn(tag_client))
         .layer(cors)
         // lets try to batch by route (grouping by endpoint)
         // TODO maybe per gym/object id
