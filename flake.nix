@@ -105,10 +105,6 @@
           default = container;
           container = container;
           app = app;
-          imageId = pkgs.writeTextFile {
-            name = "image-id";
-            text = "${container.imageTag}\n";
-          };
         };
 
         devShells.default = pkgs.mkShell {
