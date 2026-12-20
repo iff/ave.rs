@@ -1,9 +1,9 @@
 use axum::{
     Router,
     extract::{Request, State},
-    http::header,
+    http::{StatusCode, header},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::get,
 };
 use tower_http::cors::CorsLayer;
@@ -60,6 +60,17 @@ async fn tag_client(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
+async fn require_user_agent(request: Request, next: Next) -> Response {
+    let has_user_agent = request
+        .headers()
+        .get(header::USER_AGENT)
+        .is_some_and(|value| !value.is_empty());
+    if !has_user_agent {
+        return (StatusCode::BAD_REQUEST, "missing user agent").into_response();
+    }
+    next.run(request).await
+}
+
 pub fn app(state: AppState) -> Router {
     // TODO simplify gym capture?
     // TODO allow any? see examples here: https://docs.rs/tower-http/latest/tower_http/cors/struct.CorsLayer.html#method.allow_origin
@@ -76,6 +87,7 @@ pub fn app(state: AppState) -> Router {
         .merge(passport::routes())
         //
         .with_state(state)
+        .layer(middleware::from_fn(require_user_agent))
         .layer(middleware::from_fn(tag_client))
         .layer(cors)
         // lets try to batch by route (grouping by endpoint)
